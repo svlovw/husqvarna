@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Снегоуборщик">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Мой снегоуборщик</title>
+<style>
+/* Layout: одна колонка под телефон: счетчик моточасов и масло, кнопка старт/стоп, ручной ввод, журнал */
+:root{
+  --bg:#e9eaeb; --card:#fff; --fg:#24272a; --muted:#646a70; --line:#d3d6d9;
+  --accent:#f26a1b; --on-accent:#17191b; --dash:#34383c; --on-dash:#f5f5f4; --dash-muted:#b3b8bd;
+  --bad:#b3261e; --on-bad:#fff;
+  --display:-apple-system,system-ui,sans-serif; --body:-apple-system,system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#17191b; --card:#232629; --fg:#eef0f1; --muted:#a0a6ac; --line:#3a3f44;
+  --dash:#2e3236; --bad:#ff8a80; --on-bad:#17191b; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#17191b; --card:#232629; --fg:#eef0f1; --muted:#a0a6ac; --line:#3a3f44;
+  --dash:#2e3236; --bad:#ff8a80; --on-bad:#17191b; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{color-scheme:light dark}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 var(--body)}
+main{max-width:480px;margin:0 auto;padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(32px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
+h1{font:700 28px/1.1 var(--display);margin:0;text-transform:uppercase;letter-spacing:.02em}
+h1 span{color:var(--accent)}
+h2{font:500 18px var(--display);margin:0 0 10px;text-transform:uppercase;letter-spacing:.04em}
+.card{background:var(--card);border-radius:14px;padding:16px;min-width:0}
+.dash{background:var(--dash);color:var(--on-dash);border-radius:14px;padding:18px 16px;border-top:6px solid var(--accent)}
+.label{font-size:13px;color:var(--dash-muted)}
+.meter{font:700 54px/1.1 var(--display);font-variant-numeric:tabular-nums;margin:2px 0 14px}
+.meter small{font-size:22px;font-weight:500;color:var(--dash-muted);margin:0 8px 0 4px}
+.bar{height:14px;border-radius:3px;background:#5a6066;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent)}
+.oil{margin-top:10px;font-weight:700;font-size:18px}
+.dash.due{background:#8f1d17;--dash-muted:#ffd9d5}
+.dash.due .bar i{background:#fff}
+.sub{font-size:13px;color:var(--dash-muted);margin-top:4px}
+button{font:600 16px var(--body);border:0;border-radius:10px;padding:13px 16px;cursor:pointer;background:var(--line);color:var(--fg);min-height:48px}
+button.primary{background:var(--accent);color:var(--on-accent)}
+button.big{font:700 24px var(--display);text-transform:uppercase;letter-spacing:.04em;min-height:72px;width:100%}
+button.stop{background:var(--fg);color:var(--bg)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:10px}
+.row>*{flex:1;min-width:0}
+form{display:flex;flex-direction:column;gap:12px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+input{font:16px var(--body);width:100%;min-width:0;min-height:46px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);-webkit-appearance:none;appearance:none}
+summary{font:500 18px var(--display);text-transform:uppercase;letter-spacing:.04em;cursor:pointer;min-height:28px}
+details[open] summary{margin-bottom:12px}
+#msg{background:var(--card);border-left:5px solid var(--accent);border-radius:8px;padding:10px 12px;font-size:14px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+li>div{flex:1;min-width:0;overflow-wrap:anywhere}
+li b{font-variant-numeric:tabular-nums}
+li .when{display:block;font-size:13px;color:var(--muted)}
+li.oilrow b{color:var(--accent)}
+li button{min-height:40px;padding:6px 10px;font-size:13px;background:transparent;color:var(--muted)}
+li button.sure{background:var(--bad);color:var(--on-bad)}
+.hint{font-size:13px;color:var(--muted);margin:10px 0 0}
+textarea{width:100%;height:140px;margin-top:10px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;font:13px var(--body)}
+</style>
+</head>
+<body>
+
+<main>
+  <h1>Снегоуборщик <span>ST&nbsp;124</span></h1>
+
+  <section class="dash" id="dash">
+    <div class="label">Всего отработано</div>
+    <div class="meter" id="total">—</div>
+    <div class="bar" role="progressbar" aria-label="Пробег масла" aria-valuemin="0" aria-valuemax="100" id="bar"><i id="fill"></i></div>
+    <div class="oil" id="oil">Загружаю записи…</div>
+    <div class="sub" id="oilsub"></div>
+  </section>
+
+  <div id="msg" role="status" hidden></div>
+
+  <button class="primary big" id="timer" disabled>Начать уборку</button>
+
+  <details class="card" id="addbox">
+    <summary>Записать вручную</summary>
+    <form id="add">
+      <div class="row">
+        <label>Дата<input type="date" id="date" required></label>
+        <label>Время начала<input type="time" id="time" required></label>
+      </div>
+      <div class="row">
+        <label>Работал, часов<input type="number" id="h" min="0" max="23" step="1" inputmode="numeric" placeholder="0"></label>
+        <label>и минут<input type="number" id="m" min="0" max="59" step="1" inputmode="numeric" placeholder="0"></label>
+      </div>
+      <label>Заметка (не обязательно)<input type="text" id="note" maxlength="120" placeholder="Например: мокрый снег"></label>
+      <button class="primary" type="submit" id="save" disabled>Сохранить работу</button>
+    </form>
+  </details>
+
+  <details class="card" id="oilbox">
+    <summary>Я поменял масло</summary>
+    <form id="oilform">
+      <div class="row">
+        <label>Дата замены<input type="date" id="odate" required></label>
+        <label>Время<input type="time" id="otime" required></label>
+      </div>
+      <button class="primary" type="submit" id="osave" disabled>Отметить замену</button>
+    </form>
+    <p class="hint">Объем масла 0,6&nbsp;л, API SJ–SN. При морозе подходит SAE&nbsp;5W30.</p>
+  </details>
+
+  <section class="card">
+    <h2>Журнал</h2>
+    <ul id="list"></ul>
+    <p class="hint" id="empty">Здесь появятся все уборки и замены масла.</p>
+    </section>
+
+  <details class="card">
+    <summary>Резервная копия</summary>
+    <p class="hint">Записи хранятся только в этом телефоне. Иногда копируйте их и вставляйте в Заметки.</p>
+    <button id="copy" type="button">Скопировать копию</button>
+    <textarea id="backup" readonly hidden aria-label="Текст резервной копии"></textarea>
+    <p class="hint">Чтобы восстановить, вставьте сюда сохраненный текст. Он заменит нынешний журнал.</p>
+    <textarea id="restore" aria-label="Вставьте резервную копию"></textarea>
+    <button id="load" type="button">Восстановить из копии</button>
+  </details>
+
+  <p class="hint">Регламент из руководства ST 124: замена масла на 20, 50 и 100 моточасах, дальше каждые 100 часов. Приложение отсчитывает следующий срок от вашей последней отмеченной замены. Уровень масла проверяйте перед работой.</p>
+</main>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const STEPS = [20, 30, 50];              // часы до 1-й, 2-й, 3-й замены; дальше по 100
+const KEY = 'snow-st124-v1';
+let state = { entries: [], timer: null }, ready = false, armed = null, armTimer, armedLoad = false;
+
+const pad = n => String(n).padStart(2, '0');
+const today = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const clock = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const dur = min => `${Math.floor(min/60)} ч ${pad(min%60)} мин`;
+const nice = s => s.split('-').reverse().join('.');
+const key = e => `${e.date}T${e.time}`;
+const say = t => { $('msg').textContent = t || ''; $('msg').hidden = !t; };
+
+function stats(entries) {
+  const sorted = [...entries].sort((a,b) => key(a).localeCompare(key(b)) || (a.type === 'oil') - (b.type === 'oil'));
+  let total = 0, atOil = 0, changes = 0;
+  for (const e of sorted) {
+    if (e.type === 'run') total += e.minutes;
+    else { atOil = total; changes++; }
+  }
+  const interval = (STEPS[changes] ?? 100) * 60;
+  const used = total - atOil;
+  return { sorted, total, changes, interval, used, left: interval - used };
+}
+
+const entries = () => state.entries;
+const running = () => state.timer;
+
+function render() {
+  const s = stats(entries());
+  const t = $('total');
+  t.textContent = '';
+  for (const [v, u] of [[Math.floor(s.total/60), 'ч'], [pad(s.total%60), 'мин']]) {
+    const sm = document.createElement('small'); sm.textContent = u;
+    t.append(String(v), sm);
+  }
+  const pct = Math.min(100, Math.round(s.used / s.interval * 100));
+  $('fill').style.width = pct + '%';
+  $('bar').setAttribute('aria-valuenow', pct);
+  const due = s.left <= 0;
+  $('dash').classList.toggle('due', due);
+  $('oil').textContent = due ? 'Пора менять масло!'
+    : (s.left <= 5*60 ? 'Скоро замена: осталось ' : 'До замены масла ') + dur(s.left);
+  $('oilsub').textContent = (due && s.left < 0 ? `Перерасход ${dur(-s.left)}. ` : '') +
+    `На этом масле ${dur(s.used)} из ${s.interval/60} ч`;
+
+  const list = $('list'); list.textContent = '';
+  for (const e of [...s.sorted].reverse()) {
+    const li = document.createElement('li');
+    const box = document.createElement('div');
+    const b = document.createElement('b');
+    b.textContent = e.type === 'oil' ? 'Замена масла' : dur(e.minutes);
+    if (e.type === 'oil') li.className = 'oilrow';
+    const w = document.createElement('span'); w.className = 'when';
+    w.textContent = `${nice(e.date)} в ${e.time}` + (e.note ? ` · ${e.note}` : '');
+    box.append(b, w);
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.textContent = armed === e.id ? 'Точно удалить' : 'Удалить';
+    if (armed === e.id) del.className = 'sure';
+    del.onclick = () => remove(e.id);
+    li.append(box, del); list.append(li);
+  }
+  $('empty').hidden = s.sorted.length > 0;
+  tick();
+}
+
+function tick() {
+  const r = running(), btn = $('timer');
+  btn.disabled = !ready;
+  $('save').disabled = $('osave').disabled = $('copy').disabled = $('load').disabled = !ready;
+  btn.classList.toggle('stop', !!r);
+  btn.classList.toggle('primary', !r);
+  if (!r) { btn.textContent = 'Начать уборку'; return; }
+  const sec = Math.max(0, Math.floor((Date.now() - r.start) / 1000));
+  btn.textContent = `Закончить · ${Math.floor(sec/3600)}:${pad(Math.floor(sec/60)%60)}:${pad(sec%60)}`;
+}
+
+const valid = e => e && typeof e.id === 'string' && /^\d{4}-\d\d-\d\d$/.test(e.date) && /^\d\d:\d\d$/.test(e.time) &&
+  (e.type === 'oil' || (e.type === 'run' && Number.isInteger(e.minutes) && e.minutes > 0));
+const check = s => {
+  if (!s || !Array.isArray(s.entries) || !s.entries.every(valid)) throw new Error('bad data');
+  return { entries: s.entries, timer: Number.isFinite(s.timer?.start) ? { start: s.timer.start } : null };
+};
+const read = () => {
+  const raw = localStorage.getItem(KEY);
+  return raw ? check(JSON.parse(raw)) : { entries: [], timer: null };
+};
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+// все изменения идут через одну запись: прочитать, изменить, сохранить
+function write(change, ok) {
+  try {
+    const next = read();
+    change(next);
+    localStorage.setItem(KEY, JSON.stringify(next));
+    state = next;
+    say(ok); render();
+    return true;
+  } catch {
+    say('Не удалось сохранить. Проверьте, что в Safari не включен частный доступ и на телефоне есть свободное место.');
+    return false;
+  }
+}
+
+function remove(id) {
+  clearTimeout(armTimer);
+  if (armed !== id) {
+    armed = id; render();
+    armTimer = setTimeout(() => { armed = null; render(); }, 4000);
+    return;
+  }
+  armed = null;
+  write(s => { s.entries = s.entries.filter(e => e.id !== id); }, 'Запись удалена.');
+}
+
+function nowFields() {
+  const d = new Date();
+  $('date').value = $('odate').value = today(d);
+  $('time').value = $('otime').value = clock(d);
+}
+
+$('timer').onclick = () => {
+  const r = running();
+  if (!r) {
+    write(s => { s.timer = { start: Date.now() }; }, 'Секундомер запущен. Приложение можно закрыть, время не потеряется.');
+    return;
+  }
+  const minutes = Math.round((Date.now() - r.start) / 60000);
+  const d = new Date(r.start);
+  if (minutes < 1) {
+    write(s => { s.timer = null; }, 'Прошло меньше минуты, запись не создана.');
+  } else if (minutes > 12*60) {
+    $('date').value = today(d); $('time').value = clock(d); $('addbox').open = true;
+    write(s => { s.timer = null; }, 'Секундомер шел больше 12 часов. Впишите настоящее время работы вручную.');
+  } else {
+    write(s => {
+      s.entries.push({ id: newId(), type: 'run', date: today(d), time: clock(d), minutes });
+      s.timer = null;
+    }, `Записано: ${dur(minutes)}.`);
+  }
+};
+
+$('add').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const h = Number($('h').value || 0), m = Number($('m').value || 0);
+  const minutes = h*60 + m;
+  if (!Number.isInteger(minutes) || minutes < 1) { say('Укажите, сколько работал: часы или минуты.'); return; }
+  const e = { id: newId(), type: 'run', date: $('date').value, time: $('time').value, minutes, note: $('note').value.trim() };
+  if (write(s => { s.entries.push(e); }, `Записано: ${dur(minutes)}.`)) {
+    $('add').reset(); nowFields(); $('addbox').open = false;
+  }
+});
+
+$('oilform').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const e = { id: newId(), type: 'oil', date: $('odate').value, time: $('otime').value };
+  if (write(s => { s.entries.push(e); }, 'Замена масла отмечена.')) $('oilbox').open = false;
+});
+
+for (const id of ['addbox', 'oilbox'])
+  $(id).querySelector('summary').addEventListener('click', () => { if (!$(id).open) nowFields(); });
+
+$('copy').onclick = async () => {
+  const text = JSON.stringify(state);
+  try { await navigator.clipboard.writeText(text); say('Копия скопирована. Вставьте ее в Заметки.'); }
+  catch { const a = $('backup'); a.value = text; a.hidden = false; a.select(); say('Выделите текст копии и скопируйте.'); }
+};
+
+$('load').onclick = () => {
+  let next;
+  try { next = check(JSON.parse($('restore').value.trim())); }
+  catch { say('Это не похоже на резервную копию. Вставьте скопированный текст целиком.'); return; }
+  if (!armedLoad) {
+    armedLoad = true; $('load').textContent = `Точно заменить журнал? Записей в копии: ${next.entries.length}`;
+    setTimeout(() => { armedLoad = false; $('load').textContent = 'Восстановить из копии'; }, 5000);
+    return;
+  }
+  armedLoad = false; $('load').textContent = 'Восстановить из копии';
+  if (write(s => Object.assign(s, next), 'Журнал восстановлен.')) $('restore').value = '';
+};
+
+function start() {
+  try { state = read(); ready = true; render(); }
+  catch {
+    $('oil').textContent = 'Записи не читаются';
+    say('Не удалось прочитать сохраненные записи. Они не удалены. Проверьте, что не включен частный доступ.');
+  }
+}
+
+nowFields();
+start();
+setInterval(() => { if (running()) tick(); }, 1000);
+window.addEventListener('storage', start);
+navigator.storage?.persist?.();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
